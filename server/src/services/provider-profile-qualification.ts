@@ -11,6 +11,36 @@ export const CLAUDE_MANAGED_QUALIFICATION = {
 } as const;
 
 export const CLAUDE_MANAGED_QUALIFIED_MODEL = "claude-sonnet-5" as const;
+
+/**
+ * The one multi-agent capability a Paperclip Claude Managed agent may enable:
+ * a server-side advisor model the executor consults mid-turn. The advisor runs
+ * without tools, so it adds no tool, network, or delegation authority.
+ */
+export const CLAUDE_MANAGED_ADVISOR_CAPABILITIES =
+  "no_tools_no_mcp_no_skills_advisor_only" as const;
+
+/** Advisor models Anthropic pairs with the qualified `claude-sonnet-5` executor. */
+export const CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS = [
+  "claude-mythos-5-2",
+  "claude-fable-5-2",
+  "claude-mythos-5-1",
+  "claude-fable-5-1",
+  "claude-mythos-5",
+  "claude-fable-5",
+  "claude-opus-5-5",
+  "claude-opus-5",
+  "claude-opus-4-8",
+  "claude-opus-4-7",
+  "claude-sonnet-5-5",
+  "claude-sonnet-5",
+  "claude-haiku-5-5",
+] as const;
+
+export function isQualifiedClaudeManagedAdvisorModel(value: unknown): value is string {
+  return typeof value === "string"
+    && (CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS as readonly string[]).includes(value);
+}
 export const AGENTCORE_QUALIFICATION_SUITE =
   "aws-agentcore-harness-context-v2" as const;
 export const AGENTCORE_QUALIFIED_MODEL = "global.anthropic.claude-sonnet-4-6" as const;
@@ -41,6 +71,7 @@ function normalizeKnownPublicValues(value: unknown): unknown {
   if (
     value === CLAUDE_MANAGED_QUALIFIED_MODEL
     || value === AGENTCORE_QUALIFIED_MODEL
+    || isQualifiedClaudeManagedAdvisorModel(value)
   ) {
     return "paperclip-qualified-provider-model";
   }
@@ -98,16 +129,22 @@ export function assertClaudeManagedQualification(
     return false;
   }
   assertProfileMetadataContainsNoSecrets(qualification, "Managed Agent qualification");
+  const advisorProfile =
+    qualification.agentCapabilities === CLAUDE_MANAGED_ADVISOR_CAPABILITIES;
   assertExactKeys(
     qualification,
-    ["probedAt", "betaVersion", "environmentPolicy", "agentCapabilities"],
+    advisorProfile
+      ? ["probedAt", "betaVersion", "environmentPolicy", "agentCapabilities", "advisorModel"]
+      : ["probedAt", "betaVersion", "environmentPolicy", "agentCapabilities"],
     "Claude Managed qualification",
   );
   assertIsoTimestamp(qualification.probedAt, "qualification.probedAt");
   if (
     qualification.betaVersion !== CLAUDE_MANAGED_QUALIFICATION.betaVersion
     || qualification.environmentPolicy !== CLAUDE_MANAGED_QUALIFICATION.environmentPolicy
-    || qualification.agentCapabilities !== CLAUDE_MANAGED_QUALIFICATION.agentCapabilities
+    || (!advisorProfile
+      && qualification.agentCapabilities !== CLAUDE_MANAGED_QUALIFICATION.agentCapabilities)
+    || (advisorProfile && !isQualifiedClaudeManagedAdvisorModel(qualification.advisorModel))
   ) {
     throw unprocessable("Claude Managed qualification attestation does not match the qualified profile");
   }

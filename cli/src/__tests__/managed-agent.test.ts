@@ -129,6 +129,48 @@ describe("managed-agent CLI validation", () => {
     ).toThrow("at least one cent");
   });
 
+  it("accepts only advisor models Anthropic pairs with the qualified executor", () => {
+    expect(
+      validateManagedAgentSetup(setupOptions({ advisorModel: " claude-opus-5-5 " }), {
+        ANTHROPIC_API_KEY: "sk-ant-test",
+      }).advisorModel,
+    ).toBe("claude-opus-5-5");
+    expect(
+      validateManagedAgentSetup(setupOptions(), { ANTHROPIC_API_KEY: "sk-ant-test" }).advisorModel,
+    ).toBeNull();
+    expect(() =>
+      validateManagedAgentSetup(setupOptions({ advisorModel: "claude-haiku-4-5-20251001" }), {
+        ANTHROPIC_API_KEY: "sk-ant-test",
+      }),
+    ).toThrow("--advisor-model must be one of");
+  });
+
+  it("allows exactly the expected advisor and no other multi-agent capability", () => {
+    const advisor = { advisor: { type: "enabled", model: "claude-opus-5-5" } };
+    expect(() =>
+      assertSafeManagedAgent({ ...safeAgent(), multiagent: advisor }, "claude-opus-5-5"),
+    ).not.toThrow();
+    expect(() =>
+      assertSafeManagedAgent(
+        { ...safeAgent(), multiagent: { ...advisor, agents: [] } },
+        "claude-opus-5-5",
+      ),
+    ).not.toThrow();
+    for (const [multiagent, expected] of [
+      [advisor, null],
+      [null, "claude-opus-5-5"],
+      [advisor, "claude-fable-5-2"],
+      [{ advisor: { type: "disabled", model: "claude-opus-5-5" } }, "claude-opus-5-5"],
+      [{ advisor: { ...advisor.advisor, max_uses: 3 } }, "claude-opus-5-5"],
+      [{ ...advisor, type: "coordinator", agents: [{ id: "sub" }] }, "claude-opus-5-5"],
+      [[advisor], "claude-opus-5-5"],
+    ] as const) {
+      expect(() =>
+        assertSafeManagedAgent({ ...safeAgent(), multiagent }, expected),
+      ).toThrow("locked tools, MCP, skills, or multi-agent profile");
+    }
+  });
+
   it("rejects an invalid company secret reference before provisioning", () => {
     expect(() =>
       validateManagedAgentSetup(setupOptions({ apiKeySecretId: "not-a-uuid" }), {
@@ -258,6 +300,77 @@ describe("managed-agent CLI setup", () => {
       },
     });
     expect(JSON.stringify(persistedBody)).not.toContain("sk-ant-cli-only");
+  });
+
+  it("creates an advisor-enabled agent and attests the pinned advisor", async () => {
+    const advisorAgent = () => ({
+      ...safeAgent(),
+      multiagent: { advisor: { type: "enabled", model: "claude-fable-5-2" } },
+    });
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
+        const url = String(input);
+        calls.push({ url, init });
+        if (url === "https://api.anthropic.com/v1/environments") {
+          return init.method === "POST" ? jsonResponse(safeEnvironment()) : jsonResponse({ data: [] });
+        }
+        if (url === "https://api.anthropic.com/v1/agents") {
+          return init.method === "POST" ? jsonResponse(advisorAgent()) : jsonResponse({ data: [] });
+        }
+        if (url === "https://api.anthropic.com/v1/agents/agent-1/versions") {
+          return jsonResponse({ data: [advisorAgent()] });
+        }
+        if (url === "http://localhost:3100/api/companies/company-1/managed-agent-profiles") {
+          return jsonResponse({ id: "profile-1" }, 201);
+        }
+        throw new Error(`Unexpected request: ${init.method ?? "GET"} ${url}`);
+      }),
+    );
+
+    await setupManagedAgent(setupOptions({ advisorModel: "claude-fable-5-2" }));
+
+    const agentCreate = calls.find(
+      (call) => call.url.endsWith("/v1/agents") && call.init.method === "POST",
+    );
+    expect(JSON.parse(String(agentCreate?.init.body))).toMatchObject({
+      tools: [],
+      mcp_servers: [],
+      skills: [],
+      multiagent: { advisor: { type: "enabled", model: "claude-fable-5-2" } },
+    });
+    const paperclipCreate = calls.find((call) => call.url.startsWith("http://localhost:3100"));
+    const persisted = JSON.parse(String(paperclipCreate?.init.body)) as Record<string, unknown>;
+    expect(persisted.qualification).toEqual({
+      probedAt: expect.any(String),
+      betaVersion: CLAUDE_MANAGED_BETA_VERSION,
+      environmentPolicy: "limited_no_hosts_no_packages",
+      agentCapabilities: "no_tools_no_mcp_no_skills_advisor_only",
+      advisorModel: "claude-fable-5-2",
+    });
+  });
+
+  it("refuses to adopt an existing agent whose advisor differs from the request", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("/v1/environments/env-1")) return jsonResponse(safeEnvironment());
+        if (url.includes("/v1/agents/agent-1")) return jsonResponse(safeAgent());
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+
+    await expect(
+      setupManagedAgent(
+        setupOptions({
+          agentId: "agent-1",
+          environmentId: "env-1",
+          advisorModel: "claude-opus-5-5",
+        }),
+      ),
+    ).rejects.toThrow(/multi-agent profile/);
   });
 
   it("keeps probe mode read-only", async () => {

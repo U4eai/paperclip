@@ -142,6 +142,33 @@ When the rollout flag is on:
 Server validation is the authority in both states. Import files and API clients
 cannot bypass the flag or provider allowlist.
 
+### Claude Managed advisor
+
+A Claude Managed profile may enable one multi-agent capability: Anthropic's
+server-side advisor. The executor model (`claude-sonnet-5`) consults a stronger
+advisor model mid-turn for a plan or course correction. The advisor runs without
+tools, MCP servers, or skills. It adds no network or delegation authority.
+
+- Set it at provisioning time with
+  `paperclipai managed-agent setup --advisor-model <id>`. The CLI creates the
+  Anthropic Agent with `multiagent.advisor = { type: "enabled", model }`.
+- Without the option, the profile stays at `no_tools_no_mcp_no_skills_no_multiagent`.
+- With the option, the profile attests `no_tools_no_mcp_no_skills_advisor_only`
+  and the `advisorModel`.
+- The advisor model must be one that Anthropic pairs with the qualified executor
+  (`CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS` in
+  `server/src/services/provider-profile-qualification.ts`).
+- The adopt and probe paths accept an existing Agent or version only if its
+  `multiagent` block holds exactly the requested advisor. Any other key in the
+  block must be empty.
+- The advisor model is part of the qualified revision. To add, remove, or change
+  an advisor on a qualified profile, create a new profile key.
+- The session spend ceiling stays `budget.max_list_cost`, and reported cost stays
+  `session.usage.list_cost`. Both are computed by Anthropic. Advisor tokens are
+  billed at the advisor model's rates.
+- Advice arrives as thread events. The runner ignores session event types it
+  does not model, so advice does not change Paperclip's task-thread projection.
+
 ## Persisted native runs
 
 The following data remains readable independent of the current flag:

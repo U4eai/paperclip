@@ -13,6 +13,22 @@ const ANTHROPIC_ORIGIN = "https://api.anthropic.com";
 const ANTHROPIC_VERSION = "2023-06-01";
 export const CLAUDE_MANAGED_BETA_VERSION = "managed-agents-2026-04-01" as const;
 export const CLAUDE_MANAGED_QUALIFIED_MODEL = "claude-sonnet-5" as const;
+/** Mirrors the server's CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS for the qualified executor. */
+export const CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS = [
+  "claude-mythos-5-2",
+  "claude-fable-5-2",
+  "claude-mythos-5-1",
+  "claude-fable-5-1",
+  "claude-mythos-5",
+  "claude-fable-5",
+  "claude-opus-5-5",
+  "claude-opus-5",
+  "claude-opus-4-8",
+  "claude-opus-4-7",
+  "claude-sonnet-5-5",
+  "claude-sonnet-5",
+  "claude-haiku-5-5",
+] as const;
 export const CLAUDE_MANAGED_SYSTEM_PROMPT =
   "You are a Paperclip remote agent. Follow the current user turn and use only the custom tools supplied for that session. Paperclip tool authority, completion, blocking, review, and yielding are enforced by the runner. Never request or infer a Paperclip endpoint or credential.";
 
@@ -22,6 +38,7 @@ export interface ManagedAgentSetupOptions extends BaseClientOptions {
   displayName: string;
   apiKeySecretId: string;
   model: string;
+  advisorModel?: string;
   maxSessionListCostUsd: string;
   agentId?: string;
   agentVersion?: string;
@@ -41,6 +58,7 @@ interface ValidatedSetup {
   displayName: string;
   apiKeySecretId: string;
   model: string;
+  advisorModel: string | null;
   agentId?: string;
   agentVersion?: string;
   environmentId?: string;
@@ -84,6 +102,15 @@ export function validateManagedAgentSetup(
       `--model must be the qualified Managed Agents model ${CLAUDE_MANAGED_QUALIFIED_MODEL}`,
     );
   }
+  const advisorModel = options.advisorModel?.trim() || null;
+  if (
+    advisorModel !== null
+    && !(CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS as readonly string[]).includes(advisorModel)
+  ) {
+    throw new Error(
+      `--advisor-model must be one of: ${CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS.join(", ")}`,
+    );
+  }
   if (!UUID_RE.test(apiKeySecretId)) {
     throw new Error("--api-key-secret-id must be a UUID");
   }
@@ -105,6 +132,7 @@ export function validateManagedAgentSetup(
     displayName,
     apiKeySecretId,
     model,
+    advisorModel,
     agentId: options.agentId?.trim() || undefined,
     agentVersion: options.agentVersion?.trim() || undefined,
     environmentId: options.environmentId?.trim() || undefined,
@@ -194,7 +222,37 @@ export function assertSafeManagedEnvironment(environment: Record<string, unknown
   }
 }
 
-export function assertSafeManagedAgent(agent: Record<string, unknown>): void {
+function isDisabledShape(value: unknown): boolean {
+  return value === null
+    || value === undefined
+    || value === false
+    || (Array.isArray(value) && value.length === 0);
+}
+
+/**
+ * Accepts no multi-agent block, or one whose only enabled member is the expected
+ * advisor. Anything else (a coordinator, a subagent roster, a different advisor)
+ * widens the agent beyond the qualified profile.
+ */
+function hasExpectedMultiagent(
+  multiagent: unknown,
+  expectedAdvisorModel: string | null,
+): boolean {
+  if (multiagent == null) return expectedAdvisorModel === null;
+  if (expectedAdvisorModel === null) return false;
+  if (typeof multiagent !== "object" || Array.isArray(multiagent)) return false;
+  const { advisor, ...rest } = multiagent as Record<string, unknown>;
+  const advisorRecord = record(advisor);
+  return Object.keys(advisorRecord).sort().join(",") === "model,type"
+    && advisorRecord.type === "enabled"
+    && advisorRecord.model === expectedAdvisorModel
+    && Object.values(rest).every(isDisabledShape);
+}
+
+export function assertSafeManagedAgent(
+  agent: Record<string, unknown>,
+  expectedAdvisorModel: string | null = null,
+): void {
   const model = typeof agent.model === "string" ? agent.model : record(agent.model).id;
   if (
     agent.archived_at !== null
@@ -207,7 +265,7 @@ export function assertSafeManagedAgent(agent: Record<string, unknown>): void {
     || agent.mcp_servers.length > 0
     || !Array.isArray(agent.skills)
     || agent.skills.length > 0
-    || agent.multiagent != null
+    || !hasExpectedMultiagent(agent.multiagent, expectedAdvisorModel)
   ) {
     throw new Error(
       "Existing Anthropic Agent enables or omits the locked tools, MCP, skills, or multi-agent profile",
@@ -276,7 +334,7 @@ async function resolveAgent(
       "GET",
       `/v1/agents/${encodeURIComponent(options.agentId)}`,
     );
-    assertSafeManagedAgent(agent);
+    assertSafeManagedAgent(agent, options.advisorModel ?? null);
     assertManagedAgentModel(agent, options.model);
     return agent;
   }
@@ -287,7 +345,7 @@ async function resolveAgent(
     "Agent",
   );
   if (existing) {
-    assertSafeManagedAgent(existing);
+    assertSafeManagedAgent(existing, options.advisorModel ?? null);
     assertManagedAgentModel(existing, options.model);
     return existing;
   }
@@ -301,9 +359,12 @@ async function resolveAgent(
     tools: [],
     mcp_servers: [],
     skills: [],
+    ...(options.advisorModel
+      ? { multiagent: { advisor: { type: "enabled", model: options.advisorModel } } }
+      : {}),
     metadata: { paperclip_profile: options.profileKey },
   });
-  assertSafeManagedAgent(agent);
+  assertSafeManagedAgent(agent, options.advisorModel ?? null);
   assertManagedAgentModel(agent, options.model);
   return agent;
 }
@@ -325,6 +386,7 @@ export async function setupManagedAgent(options: ManagedAgentSetupOptions): Prom
     displayName: validated.displayName,
     apiKeySecretId: validated.apiKeySecretId,
     model: validated.model,
+    advisorModel: validated.advisorModel ?? undefined,
     agentId: validated.agentId,
     agentVersion: validated.agentVersion,
     environmentId: validated.environmentId,
@@ -354,14 +416,19 @@ export async function setupManagedAgent(options: ManagedAgentSetupOptions): Prom
   if (String(pinnedAgent.id ?? "") !== agentId) {
     throw new Error("Anthropic pinned Agent version identity does not match the selected Agent");
   }
-  assertSafeManagedAgent(pinnedAgent);
+  assertSafeManagedAgent(pinnedAgent, validated.advisorModel);
   assertManagedAgentModel(pinnedAgent, normalizedOptions.model);
 
   const qualification = {
     probedAt: new Date().toISOString(),
     betaVersion: CLAUDE_MANAGED_BETA_VERSION,
     environmentPolicy: "limited_no_hosts_no_packages",
-    agentCapabilities: "no_tools_no_mcp_no_skills_no_multiagent",
+    ...(validated.advisorModel
+      ? {
+          agentCapabilities: "no_tools_no_mcp_no_skills_advisor_only",
+          advisorModel: validated.advisorModel,
+        }
+      : { agentCapabilities: "no_tools_no_mcp_no_skills_no_multiagent" }),
   };
   const profile = {
     profileKey: normalizedOptions.profileKey,
@@ -407,6 +474,10 @@ export function registerManagedAgentCommands(program: Command): void {
         "Existing company secret containing ANTHROPIC_API_KEY",
       )
       .option("--model <id>", "Pinned Claude model", CLAUDE_MANAGED_QUALIFIED_MODEL)
+      .option(
+        "--advisor-model <id>",
+        "Optional higher-intelligence advisor the executor consults mid-turn (pinned per profile)",
+      )
       .option(
         "--max-session-list-cost-usd <usd>",
         "Default hard session ceiling",

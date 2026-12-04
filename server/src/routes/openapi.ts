@@ -2,6 +2,7 @@ import { createGrokInvitationSchema, configureGrokRoutineSchema, verifyGrokRouti
 import { updateFastResponseSchema } from "@paperclipai/shared";
 import { slackTestMessageSchema, slackTestMessageResultSchema, slackManagerAuthorizationSchema, slackSetupOptionsSchema, slackManagedProvisionSchema, slackManagedResultSchema, slackRegistrationSchema, slackSetupActionSchema, slackInstallAuthorizationSchema, slackRegistrationStateSchema, slackAppConfigurationSchema, slackAvatarStateSchema, slackAccountStateSchema } from "@paperclipai/shared";
 import { experimentalApiMetadata } from "./experimental-api-metadata.js";
+import { CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS } from "../services/provider-profile-qualification.js";
 import {
   experimentalApiPaths,
   experimentalApiQueries,
@@ -7287,15 +7288,29 @@ registry.registerPath({
         enabled: z.boolean().optional(),
         retentionAcknowledged: z.boolean().optional(),
         qualification: z
-          .object({
-            probedAt: z.string().datetime(),
-            betaVersion: z.literal("managed-agents-2026-04-01"),
-            environmentPolicy: z.literal("limited_no_hosts_no_packages"),
-            agentCapabilities: z.literal(
-              "no_tools_no_mcp_no_skills_no_multiagent",
-            ),
-          })
-          .strict()
+          .union([
+            z
+              .object({
+                probedAt: z.string().datetime(),
+                betaVersion: z.literal("managed-agents-2026-04-01"),
+                environmentPolicy: z.literal("limited_no_hosts_no_packages"),
+                agentCapabilities: z.literal(
+                  "no_tools_no_mcp_no_skills_no_multiagent",
+                ),
+              })
+              .strict(),
+            z
+              .object({
+                probedAt: z.string().datetime(),
+                betaVersion: z.literal("managed-agents-2026-04-01"),
+                environmentPolicy: z.literal("limited_no_hosts_no_packages"),
+                agentCapabilities: z.literal(
+                  "no_tools_no_mcp_no_skills_advisor_only",
+                ),
+                advisorModel: z.enum(CLAUDE_MANAGED_QUALIFIED_ADVISOR_MODELS),
+              })
+              .strict(),
+          ])
           .optional(),
       }),
     ),
