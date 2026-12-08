@@ -15,7 +15,7 @@ Audit, do not edit. Return findings the maintainer (human or agent) can triage.
 ## Workflow
 
 1. **Walk the target space's `wiki/index.md` and wiki tree** with `wiki_search` and `wiki_read_page`, always passing the operation issue's `wikiId` and `spaceSlug`. Build a mental map of: pages that exist, pages referenced from `index.md`, pages referenced from other pages, and raw sources.
-2. **Check for the seven recurring issues**, in this order:
+2. **Check for the recurring issues**, in this order:
    1. **Contradictions** — two pages making incompatible claims about the same entity, decision, or status. Flag both pages, name the conflicting claims, and quote evidence.
    2. **Stale claims** — a page asserts X, but a newer source under `raw/` has superseded it. Flag the older page; never overwrite.
    3. **Orphan pages** — a `wiki/` page is not linked from `index.md` and not referenced from any other wiki page. Either it should be linked, removed, or merged.
@@ -23,10 +23,14 @@ Audit, do not edit. Return findings the maintainer (human or agent) can triage.
    5. **Broken `[[wiki-links]]`** — a link target file does not exist.
    6. **Weak provenance** — a non-trivial claim is uncited or cites only the wiki itself in a circle. The original source ref should be findable.
    7. **Index / log drift** — pages exist that are not in `index.md`, or `index.md` lists pages that no longer exist. Recent operations in `wiki/log.md` that did not produce a corresponding page change.
+   8. **Stale pages** — `last_verified` is older than the schema's staleness window (90 days by default) on a page with time-sensitive facts, or an "as of" fact is likely out of date. Recommend re-verification against sources.
+   9. **Ownership and status gaps** — a durable page has no `owner`, has `owner: unassigned`, or is missing `status`, `confidence`, or `last_verified`. A decision has no status, decider, or source.
+   10. **Superseded knowledge still in use** — a page marked `superseded` or `deprecated` is still linked or cited as if current, or a `confidence: low` page is the main support for other pages.
+   11. **Sensitive information** — secrets, credentials, capability-bearing URLs, or personal information about individuals appear in `wiki/`.
 3. **Return a triage list**, grouped by severity:
-   - **critical**: contradictions, broken links to active pages, fabricated citations.
-   - **medium**: stale claims, weak provenance, large concept gaps.
-   - **low**: orphans, log drift, small index gaps.
+   - **critical**: contradictions, broken links to active pages, fabricated citations, sensitive information in `wiki/`.
+   - **medium**: stale claims and stale pages, weak provenance, superseded knowledge still in use, large concept gaps.
+   - **low**: orphans, log drift, small index gaps, ownership and status gaps.
    Each item has: file path, evidence (a 1–2 line quote), suggested fix, and the operation that should follow up (`ingest`, `paperclip-distill`, `index-refresh`, manual review).
 4. **Do not write to `wiki/`.** Lint is read-only by design — the maintainer or the routine that follows decides which findings to act on.
 5. **Append a log entry** describing the run:

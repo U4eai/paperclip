@@ -22,11 +22,12 @@ Turn one source document into durable, interlinked wiki knowledge.
 2. **Read the source end to end** with `wiki_read_source`, passing the operation issue's `wikiId` and `spaceSlug`. Do not skim. Note the source's structure, claims, dates, and anything that contradicts existing pages.
 3. **Plan, then confirm — but only if the user is in the loop.** If the operation came from a routine (no live user), proceed. If a user is asking interactively, summarise the 3–5 takeaways you intend to file and ask which to emphasise before writing.
 4. **Write the source page** at `wiki/sources/<slug>.md` — ~300–800 words, frontmatter per the wiki schema, neutral voice, key claims with quoted excerpts where they carry weight. The source page is the canonical citation target for everything else this skill writes.
-5. **Update or create downstream pages** in `entities/`, `concepts/`, and `synthesis/`. A typical ingest touches 5–15 pages; resist creating pages for ideas that only appear once.
+5. **Update or create downstream pages** in `entities/`, `concepts/`, and `synthesis/`. A typical ingest touches 5–15 pages; resist creating pages for ideas that only appear once. On every page you change, set `updated` and `last_verified`, adjust `confidence` when the source strengthens or weakens the page, and give new pages an `owner` (use `owner: unassigned` rather than guessing a person). Write time-sensitive facts with an "as of" date.
 6. **Wire the cross-links.** Every claim that comes from the source cites it as `(see [[wiki/sources/<slug>]])`. Every entity / concept mentioned by name on more than one page links to its dedicated page.
-7. **Flag contradictions; do not silently overwrite.** When new material disagrees with an existing page, append a `> ⚠ contradicted by [[wiki/sources/<slug>]] (YYYY-MM-DD)` callout to the older page and note the conflict in the log.
-8. **Refresh `wiki/index.md`** with one-line summaries for any new pages.
-9. **Append a log entry** in `wiki/log.md`:
+7. **Flag contradictions; do not silently overwrite.** When new material disagrees with an existing page, append a `> ⚠ contradicted by [[wiki/sources/<slug>]] (YYYY-MM-DD)` callout to the older page and note the conflict in the log. When the newer source clearly replaces the older claim (a later policy, a reversed decision, an updated figure), rewrite the page to the current truth with a short "Previously" note and its source; when a whole page is replaced, set `status: superseded` and `superseded_by` instead of deleting it.
+8. **Leave sensitive material out.** Do not copy secrets, credentials, capability-bearing URLs, or personal information about individuals into the wiki. Summarise around it and note the omission in the log.
+9. **Refresh `wiki/index.md`** with one-line summaries for any new pages.
+10. **Append a log entry** in `wiki/log.md`:
    ```
    ## [YYYY-MM-DD] ingest | <source title>
    - source: raw/<filename>
@@ -50,6 +51,8 @@ Before closing the operation issue:
 - [ ] `wiki/index.md` lists every new page under the right category with a one-line summary.
 - [ ] `wiki/log.md` has the ingest entry with the exact filename heading format (so `grep "^## \[" wiki/log.md` keeps working).
 - [ ] Any contradiction between the new source and an older page is annotated, not silently overwritten.
+- [ ] New and changed entity, concept, and synthesis pages carry `owner`, `status`, `confidence`, and `last_verified`.
+- [ ] No secrets, credentials, or personal information about individuals were copied into `wiki/`.
 - [ ] No file under `raw/` was modified.
 
 ## Tools

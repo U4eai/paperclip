@@ -22,6 +22,7 @@ The alpha surface includes:
 - Paperclip-derived distillation maintains `wiki/projects/<slug>/standup.md` as the executive current-state view for each represented project, alongside durable `wiki/projects/<slug>/index.md` knowledge pages
 - wiki page writes with plugin path validation, atomic local-folder writes, metadata/revision rows, backlink extraction, and optional stale-hash protection
 - wiki tools for search/read/write/propose patch/source/log/index/backlinks workflows
+- a default company-wiki schema (`templates/AGENTS.md`) built on Karpathy's LLM Wiki pattern: pages carry `owner`, `status`, `confidence`, and `last_verified` frontmatter, replaced knowledge is marked superseded rather than deleted, decisions follow a fixed record format, sensitive data stays out of the wiki, and lint reports stale, unowned, and superseded-but-still-linked pages. Bootstrap only writes this file into a new wiki root; existing wikis keep their own `AGENTS.md`.
 
 ## Phase 5 Security Gate
 

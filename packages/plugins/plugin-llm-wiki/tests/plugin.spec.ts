@@ -716,7 +716,7 @@ describe("LLM Wiki plugin scaffold", () => {
       sandbox: true,
     });
     expect(manifest.agents?.[0]?.instructions?.entryFile).toBe("AGENTS.md");
-    expect(manifest.agents?.[0]?.instructions?.content).toContain("You are the maintainer of this personal wiki");
+    expect(manifest.agents?.[0]?.instructions?.content).toContain("You are the maintainer of this company wiki");
     expect(manifest.agents?.[0]?.instructions?.files?.["AGENTS.md"]).toContain("{{localFolders.wiki-root.path}}");
     expect(manifest.agents?.[0]?.instructions?.assetPath).toBe("agents/wiki-maintainer");
     expect(manifest.projects?.[0]?.projectKey).toBe("llm-wiki");
@@ -793,7 +793,7 @@ describe("LLM Wiki plugin scaffold", () => {
   });
 
   it("ships Karpathy-pattern schema and workflow prompts by default", () => {
-    expect(DEFAULT_WIKI_SCHEMA).toContain("You are the maintainer of this personal wiki");
+    expect(DEFAULT_WIKI_SCHEMA).toContain("You are the maintainer of this company wiki");
     expect(DEFAULT_WIKI_SCHEMA).toContain("raw/");
     expect(DEFAULT_WIKI_SCHEMA).toContain("wiki/projects/<project-slug>/standup.md");
     expect(DEFAULT_WIKI_SCHEMA).toContain("wiki/projects/<project-slug>/index.md");
@@ -802,7 +802,13 @@ describe("LLM Wiki plugin scaffold", () => {
     expect(DEFAULT_WIKI_SCHEMA).toContain("wiki/");
     expect(DEFAULT_WIKI_SCHEMA).toContain("AGENTS.md");
     expect(DEFAULT_IDEA).toContain("persistent, compounding artifact");
-    expect(DEFAULT_AGENT_INSTRUCTIONS).toContain("You are the maintainer of this personal wiki");
+    expect(DEFAULT_WIKI_SCHEMA).toContain("Supersede, never silently overwrite");
+    for (const field of ["owner:", "status:", "confidence:", "last_verified:", "superseded_by:"]) {
+      expect(DEFAULT_WIKI_SCHEMA).toContain(field);
+    }
+    expect(DEFAULT_WIKI_SCHEMA).toContain("### Sensitive information");
+    expect(DEFAULT_WIKI_SCHEMA).toContain("`last_verified` older than 90 days");
+    expect(DEFAULT_AGENT_INSTRUCTIONS).toContain("You are the maintainer of this company wiki");
     expect(DEFAULT_AGENT_INSTRUCTIONS).toContain("ingest, query, lint, index, or maintenance work");
     expect(DEFAULT_AGENT_INSTRUCTIONS).toContain("dedicated LLM Wiki skill installed on this agent");
     expect(DEFAULT_AGENT_INSTRUCTIONS).not.toContain("skills/<name>/SKILL.md");
@@ -866,7 +872,7 @@ describe("LLM Wiki plugin scaffold", () => {
     expect(markup).toContain("AGENTS");
     expect(markup).toContain(">AGENTS.md</h1>");
     expect(markup).not.toContain(">LLM Wiki Maintainer</h1>");
-    expect(markup).toContain("You are the maintainer of this personal wiki");
+    expect(markup).toContain("You are the maintainer of this company wiki");
     expect(markup).toContain("wiki-root `AGENTS.md`");
     expect(markup).toContain("Edit page");
     expect(markup).toContain("Updated —");

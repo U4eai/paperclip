@@ -21,7 +21,7 @@ Keep `wiki/index.md` accurate and scannable. The index is the maintainer's first
    ```
    - [[<path>]] — <one-line summary>
    ```
-   The summary is one factual sentence pulled from the page's first paragraph or its title. **No status, no datestamps in the index** — those belong in the page itself or in the log.
+   The summary is one factual sentence pulled from the page's first paragraph or its title. **No status, no datestamps in the index** — those belong in the page itself or in the log. The one exception: end the summary with `(superseded)` or `(deprecated)` when the page's frontmatter `status` says so, so readers do not treat it as current.
 5. **Drop entries whose page no longer exists.** Note the deletion in the log:
    ```
    ## [YYYY-MM-DD] index-refresh | reconciled
